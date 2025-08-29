@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>toodeldo | Quirky Task Management</title>
+    
+    <!-- Dexie.js CDN -->
+    <script src="https://unpkg.com/dexie@3/dist/dexie.js"></script>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Custom Styles -->
+    <style>
+        /* Use the Inter font family */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Custom scrollbar for a modern look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        
+        /* --- ANIMATIONS --- */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .task-item {
+            animation: fadeIn 0.3s ease-out;
+            transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+        }
+        .task-item:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2), 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+        }
+
+        @keyframes modal-in {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .modal-animate {
+            animation: modal-in 0.2s ease-out forwards;
+        }
+        
+        @keyframes groupIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .group-animate {
+            animation: groupIn 0.4s ease-out forwards;
+        }
+
+        @keyframes logo-bob {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        .logo-animate {
+            animation: logo-bob 3s ease-in-out infinite;
+        }
+        
+        /* Custom focus styles for better accessibility and design */
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px #16a34a; /* Darker green ring */
+            border-color: #16a34a;
+        }
+        
+        /* Avatar styles */
+        .avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: white;
+            user-select: none; /* Prevents text selection */
+        }
+
+        /* Loading Spinner */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #16a34a;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-200 antialiased">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm flex items-center justify-center hidden z-50">
+        <div class="loader"></div>
+    </div>
+
+    <!-- Main Application Container -->
+    <div class="container mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+
+        <!-- Header -->
+        <header class="text-center mb-8 md:mb-12">
+            <div class="flex justify-center items-center gap-3 mb-2">
+                <!-- Quirky SVG Logo -->
+                <svg class="w-12 h-12 logo-animate" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M30 50L45 65L70 40" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M80 20H20C14.4772 20 10 24.4772 10 30V70C10 75.5228 14.4772 80 20 80H80C85.5228 80 90 75.5228 90 70V30C90 24.4772 85.5228 20 80 20Z" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+                </svg>
+                <h1 class="text-4xl sm:text-5xl font-bold text-white tracking-tight">
+                    <span class="text-red-500">TO</span>odel<span class="text-green-500">DO</span>
+                </h1>
+            </div>
+            <p class="text-slate-400 mt-2">A quirky way to manage your tasks.</p>
+        </header>
+
+        <!-- Main Content Grid -->
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- Left Column: Add Task Form -->
+            <div class="lg:col-span-1">
+                <div class="bg-slate-800 p-6 rounded-xl shadow-2xl sticky top-8">
+                    <div class="flex justify-between items-center mb-5">
+                        <h2 class="text-2xl font-semibold text-white">Add New Task</h2>
+                        <button id="smart-breakdown-btn" title="Break down complex task" class="bg-slate-700 hover:bg-slate-600 text-sm font-semibold px-3 py-1 rounded-md transition">✨ Smart Breakdown</button>
+                    </div>
+                    <form id="add-task-form" class="space-y-4">
+                        <!-- Task Title -->
+                        <div>
+                            <label for="title" class="block text-sm font-medium text-slate-300 mb-1">Title</label>
+                            <input type="text" id="title" name="title" required placeholder="e.g., Plan a birthday party" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition">
+                        </div>
+                        <!-- Task Description -->
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-slate-300 mb-1">Description</label>
+                            <textarea id="description" name="description" rows="3" placeholder="Add a short description..." class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition"></textarea>
+                        </div>
+                        <!-- Task Group -->
+                        <div>
+                            <label for="group" class="block text-sm font-medium text-slate-300 mb-1">Group</label>
+                            <select id="group" name="group" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition"></select>
+                            <input type="text" id="new-group-input" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition mt-2 hidden" placeholder="Enter new group and press Enter">
+                        </div>
+                        <!-- Priority & Assignee in a grid -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <!-- Priority -->
+                            <div>
+                                <label for="priority" class="block text-sm font-medium text-slate-300 mb-1">Priority</label>
+                                <select id="priority" name="priority" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition">
+                                    <option value="low">Low</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="high">High</option>
+                                </select>
+                            </div>
+                            <!-- Assignee -->
+                            <div>
+                                <label for="assignee" class="block text-sm font-medium text-slate-300 mb-1">Assignee</label>
+                                <div class="flex items-start gap-2">
+                                    <div class="w-full">
+                                        <select id="assignee" name="assignee" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition"></select>
+                                        <input type="text" id="new-assignee-input" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition mt-2 hidden" placeholder="Enter new assignee and press Enter">
+                                    </div>
+                                    <button type="button" id="suggest-assignee-btn" title="Suggest an assignee" class="bg-slate-700 hover:bg-slate-600 text-sm font-semibold p-2 rounded-md transition flex-shrink-0 h-[42px]">✨</button>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Submit Button -->
+                        <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-md transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-green-600/50">
+                            Add Task
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Column: Task List -->
+            <div id="task-list-container" class="lg:col-span-2 space-y-8">
+                <!-- Task groups will be dynamically inserted here -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit Task Modal -->
+    <div id="edit-modal" class="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-slate-800 p-6 rounded-xl shadow-2xl w-full max-w-md modal-animate">
+            <div class="flex justify-between items-center mb-5">
+                <h2 class="text-2xl font-semibold text-white">Edit Task</h2>
+                <button id="close-modal-btn" class="text-slate-400 hover:text-white transition">&times;</button>
+            </div>
+            <form id="edit-task-form" class="space-y-4">
+                <input type="hidden" id="edit-task-id">
+                <!-- Edit Title -->
+                <div>
+                    <label for="edit-title" class="block text-sm font-medium text-slate-300 mb-1">Title</label>
+                    <input type="text" id="edit-title" name="title" required class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition">
+                </div>
+                <!-- Edit Description -->
+                <div>
+                    <label for="edit-description" class="block text-sm font-medium text-slate-300 mb-1">Description</label>
+                    <textarea id="edit-description" name="description" rows="3" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition"></textarea>
+                </div>
+                <!-- Edit Group -->
+                <div>
+                    <label for="edit-group" class="block text-sm font-medium text-slate-300 mb-1">Group</label>
+                    <select id="edit-group" name="group" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition"></select>
+                    <input type="text" id="edit-new-group-input" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition mt-2 hidden" placeholder="Enter new group and press Enter">
+                </div>
+                <!-- Edit Priority & Assignee -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="edit-priority" class="block text-sm font-medium text-slate-300 mb-1">Priority</label>
+                        <select id="edit-priority" name="priority" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit-assignee" class="block text-sm font-medium text-slate-300 mb-1">Assignee</label>
+                        <select id="edit-assignee" name="assignee" class="form-select bg-slate-700 border-slate-600 rounded-md w-full text-white transition"></select>
+                        <input type="text" id="edit-new-assignee-input" class="form-input bg-slate-700 border-slate-600 rounded-md w-full text-white placeholder-slate-400 transition mt-2 hidden" placeholder="Enter new assignee and press Enter">
+                    </div>
+                </div>
+                <!-- Save Button -->
+                <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-md transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-green-600/50">
+                    Save Changes
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DATABASE SETUP (DEXIE.JS) ---
+        const db = new Dexie('toodeldo');
+        db.version(1).stores({
+            tasks: '++id, title, description, group, priority, assignee, completed'
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const addTaskForm = document.getElementById('add-task-form');
+            const taskListContainer = document.getElementById('task-list-container');
+            const groupSelect = document.getElementById('group');
+            const assigneeSelect = document.getElementById('assignee');
+            const newGroupInput = document.getElementById('new-group-input');
+            const newAssigneeInput = document.getElementById('new-assignee-input');
+            const smartBreakdownBtn = document.getElementById('smart-breakdown-btn');
+            const suggestAssigneeBtn = document.getElementById('suggest-assignee-btn');
+            const loadingOverlay = document.getElementById('loading-overlay');
+            
+            // --- Modal Elements ---
+            const editModal = document.getElementById('edit-modal');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            const editTaskForm = document.getElementById('edit-task-form');
+            const editTaskId = document.getElementById('edit-task-id');
+            const editTitle = document.getElementById('edit-title');
+            const editDescription = document.getElementById('edit-description');
+            const editGroupSelect = document.getElementById('edit-group');
+            const editNewGroupInput = document.getElementById('edit-new-group-input');
+            const editPriority = document.getElementById('edit-priority');
+            const editAssigneeSelect = document.getElementById('edit-assignee');
+            const editNewAssigneeInput = document.getElementById('edit-new-assignee-input');
+
+            // --- Gemini API Configuration ---
+            const API_KEY = ""; // The API key will be injected by the environment.
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+
+            // --- UI HELPERS ---
+            const showLoader = () => loadingOverlay.classList.remove('hidden');
+            const hideLoader = () => loadingOverlay.classList.add('hidden');
+
+            // --- AVATAR HELPERS ---
+            const avatarColors = ['#f43f5e', '#f97316', '#eab308', '#84cc16', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef'];
+            const getInitials = (name) => {
+                if (!name) return '';
+                const names = name.split(' ');
+                let initials = names[0].substring(0, 1).toUpperCase();
+                if (names.length > 1) {
+                    initials += names[names.length - 1].substring(0, 1).toUpperCase();
+                }
+                return initials;
+            };
+            const generateAvatarColor = (name) => {
+                let hash = 0;
+                for (let i = 0; i < name.length; i++) {
+                    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+                }
+                const index = Math.abs(hash % avatarColors.length);
+                return avatarColors[index];
+            };
+
+            // --- CORE LOGIC ---
+            async function renderTasks() {
+                const tasks = await db.tasks.toArray();
+                taskListContainer.innerHTML = ''; 
+                if (tasks.length === 0) {
+                    displayEmptyState();
+                } else {
+                    const groupedTasks = tasks.reduce((acc, task) => {
+                        const group = task.group || 'General';
+                        (acc[group] = acc[group] || []).push(task);
+                        return acc;
+                    }, {});
+
+                    const sortedGroups = Object.keys(groupedTasks).sort((a, b) => a.localeCompare(b));
+
+                    sortedGroups.forEach(groupName => {
+                        const groupWrapper = document.createElement('div');
+                        groupWrapper.className = 'bg-slate-800/50 p-5 rounded-xl shadow-lg group-animate';
+                        
+                        const groupHeader = document.createElement('h3');
+                        groupHeader.className = 'text-xl font-bold text-white mb-4 border-b border-slate-700 pb-2';
+                        groupHeader.textContent = groupName;
+                        groupWrapper.appendChild(groupHeader);
+
+                        const tasksInGroup = groupedTasks[groupName];
+                        tasksInGroup.forEach(task => {
+                            const taskElement = createTaskElement(task);
+                            groupWrapper.appendChild(taskElement);
+                        });
+
+                        taskListContainer.appendChild(groupWrapper);
+                    });
+                }
+                await updateSelectOptions();
+            };
+            
+            const displayEmptyState = () => {
+                taskListContainer.innerHTML = `
+                    <div class="text-center bg-slate-800/50 p-10 rounded-xl">
+                        <h3 class="text-2xl font-semibold text-white">No Tasks Yet!</h3>
+                        <p class="text-slate-400 mt-2">Add a new task using the form on the left to get started.</p>
+                    </div>
+                `;
+            };
+
+            const createTaskElement = (task) => {
+                const div = document.createElement('div');
+                div.className = `task-item flex items-center gap-4 p-4 rounded-md mb-3 ${task.completed ? 'bg-slate-800 opacity-60' : 'bg-slate-700'}`;
+                div.dataset.id = task.id;
+
+                const priorityClasses = {
+                    low: 'border-l-4 border-emerald-500',
+                    medium: 'border-l-4 border-amber-500',
+                    high: 'border-l-4 border-rose-500'
+                };
+                const classesToAdd = priorityClasses[task.priority].split(' ');
+                div.classList.add(...classesToAdd);
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = task.completed;
+                checkbox.className = 'mt-1 h-5 w-5 rounded border-gray-300 text-green-600 focus:ring-green-600 cursor-pointer flex-shrink-0 transition-all';
+                checkbox.addEventListener('change', () => toggleTaskCompletion(task.id));
+
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'flex-grow';
+
+                const title = document.createElement('h4');
+                title.textContent = task.title;
+                title.className = `font-semibold text-white ${task.completed ? 'line-through' : ''}`;
+
+                const description = document.createElement('p');
+                description.textContent = task.description;
+                description.className = `text-sm text-slate-400 mt-1 ${task.completed ? 'line-through' : ''}`;
+                
+                contentDiv.appendChild(title);
+                if (task.description) contentDiv.appendChild(description);
+
+                const actionsDiv = document.createElement('div');
+                actionsDiv.className = 'flex items-center gap-3 flex-shrink-0 ml-auto';
+
+                if (task.assignee) {
+                    const avatar = document.createElement('div');
+                    avatar.className = 'avatar';
+                    avatar.style.backgroundColor = generateAvatarColor(task.assignee);
+                    avatar.textContent = getInitials(task.assignee);
+                    avatar.title = `Assigned to: ${task.assignee}`;
+                    actionsDiv.appendChild(avatar);
+                }
+
+                const editBtn = document.createElement('button');
+                editBtn.innerHTML = '&#9998;';
+                editBtn.className = 'text-slate-400 hover:text-green-500 transition text-lg';
+                editBtn.title = 'Edit Task';
+                editBtn.addEventListener('click', () => openEditModal(task.id));
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.innerHTML = '&times;';
+                deleteBtn.className = 'text-slate-400 hover:text-rose-500 transition font-bold text-2xl';
+                deleteBtn.title = 'Delete Task';
+                deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+                actionsDiv.appendChild(editBtn);
+                actionsDiv.appendChild(deleteBtn);
+
+                div.appendChild(checkbox);
+                div.appendChild(contentDiv);
+                div.appendChild(actionsDiv);
+
+                return div;
+            };
+            
+            async function updateSelectOptions(newGroup = null, newAssignee = null) {
+                const tasks = await db.tasks.toArray();
+                let existingGroups = [...new Set(tasks.map(t => t.group).filter(g => g && g !== 'General'))];
+                if (newGroup && newGroup !== 'General' && !existingGroups.includes(newGroup)) {
+                    existingGroups.push(newGroup);
+                }
+                existingGroups.sort();
+                existingGroups.unshift('General');
+
+                let existingAssignees = [...new Set(tasks.map(t => t.assignee).filter(Boolean))];
+                if (newAssignee && !existingAssignees.includes(newAssignee)) {
+                    existingAssignees.push(newAssignee);
+                }
+                existingAssignees.sort();
+
+                populateSelect(groupSelect, existingGroups, 'group');
+                populateSelect(editGroupSelect, existingGroups, 'group');
+                populateSelect(assigneeSelect, existingAssignees, 'assignee');
+                populateSelect(editAssigneeSelect, existingAssignees, 'assignee');
+            };
+
+            const populateSelect = (selectElement, items, type) => {
+                const currentValue = selectElement.value;
+                selectElement.innerHTML = '';
+
+                if (type === 'assignee') {
+                    const unassignedOption = document.createElement('option');
+                    unassignedOption.value = '';
+                    unassignedOption.textContent = 'Unassigned';
+                    selectElement.appendChild(unassignedOption);
+                }
+
+                items.forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item;
+                    option.textContent = item;
+                    selectElement.appendChild(option);
+                });
+                
+                const createNewOption = document.createElement('option');
+                createNewOption.value = '++create_new++';
+                createNewOption.textContent = `+ New ${type.charAt(0).toUpperCase() + type.slice(1)}...`;
+                selectElement.appendChild(createNewOption);
+
+                if ([...selectElement.options].some(opt => opt.value === currentValue)) {
+                    selectElement.value = currentValue;
+                }
+            };
+
+            const setupSelectWithCreateNew = (selectElement, inputElement, type) => {
+                selectElement.addEventListener('change', () => {
+                    if (selectElement.value === '++create_new++') {
+                        selectElement.classList.add('hidden');
+                        inputElement.classList.remove('hidden');
+                        inputElement.focus();
+                    }
+                });
+
+                const saveNewItem = async () => {
+                    const newItem = inputElement.value.trim();
+                    if (newItem) {
+                        await updateSelectOptions(
+                            type === 'group' ? newItem : null,
+                            type === 'assignee' ? newItem : null
+                        );
+                        selectElement.value = newItem;
+                    } else {
+                        selectElement.value = '';
+                    }
+                    inputElement.classList.add('hidden');
+                    inputElement.value = '';
+                    selectElement.classList.remove('hidden');
+                };
+
+                inputElement.addEventListener('blur', saveNewItem);
+                inputElement.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        saveNewItem();
+                    }
+                });
+            };
+            
+            // --- EVENT HANDLERS ---
+            setupSelectWithCreateNew(groupSelect, newGroupInput, 'group');
+            setupSelectWithCreateNew(assigneeSelect, newAssigneeInput, 'assignee');
+            setupSelectWithCreateNew(editGroupSelect, editNewGroupInput, 'group');
+            setupSelectWithCreateNew(editAssigneeSelect, editNewAssigneeInput, 'assignee');
+
+            addTaskForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const newTask = {
+                    title: formData.get('title').trim(),
+                    description: formData.get('description').trim(),
+                    group: formData.get('group') || 'General',
+                    priority: formData.get('priority'),
+                    assignee: formData.get('assignee'),
+                    completed: false,
+                };
+
+                if (!newTask.title) return;
+
+                await db.tasks.add(newTask);
+                await renderTasks();
+                addTaskForm.reset();
+                groupSelect.value = 'General';
+                assigneeSelect.value = '';
+                e.target.title.focus();
+            });
+
+            async function toggleTaskCompletion(id) {
+                const task = await db.tasks.get(id);
+                if (task) {
+                    await db.tasks.update(id, { completed: !task.completed });
+                    await renderTasks();
+                }
+            };
+            
+            async function deleteTask(id) {
+                const taskElement = document.querySelector(`[data-id='${id}']`);
+                if(taskElement) {
+                    taskElement.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+                    taskElement.style.opacity = '0';
+                    taskElement.style.transform = 'translateX(20px)';
+                    setTimeout(async () => {
+                        await db.tasks.delete(id);
+                        await renderTasks();
+                    }, 300);
+                }
+            };
+
+            // --- MODAL LOGIC ---
+            async function openEditModal(id) {
+                const task = await db.tasks.get(id);
+                if (task) {
+                    await updateSelectOptions(task.group, task.assignee);
+                    editTaskId.value = task.id;
+                    editTitle.value = task.title;
+                    editDescription.value = task.description;
+                    editGroupSelect.value = task.group;
+                    editPriority.value = task.priority;
+                    editAssigneeSelect.value = task.assignee;
+                    editModal.classList.remove('hidden');
+                }
+            };
+            
+            const closeEditModal = () => editModal.classList.add('hidden');
+
+            editTaskForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const id = parseInt(editTaskId.value);
+                const updatedData = {
+                    title: editTitle.value.trim(),
+                    description: editDescription.value.trim(),
+                    group: editGroupSelect.value || 'General',
+                    priority: editPriority.value,
+                    assignee: editAssigneeSelect.value
+                };
+                
+                await db.tasks.update(id, updatedData);
+                await renderTasks();
+                closeEditModal();
+            });
+
+            closeModalBtn.addEventListener('click', closeEditModal);
+            editModal.addEventListener('click', (e) => {
+                if (e.target === editModal) closeEditModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !editModal.classList.contains('hidden')) closeEditModal();
+            });
+
+            // --- GEMINI API FEATURES ---
+            async function callGeminiAPI(payload) {
+                showLoader();
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`API request failed with status ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    console.error("Error calling Gemini API:", error);
+                    alert("An error occurred while communicating with the AI. Please check the console for details.");
+                    return null;
+                } finally {
+                    hideLoader();
+                }
+            }
+
+            smartBreakdownBtn.addEventListener('click', async () => {
+                const titleInput = document.getElementById('title');
+                const mainTaskTitle = titleInput.value.trim();
+
+                if (!mainTaskTitle) {
+                    alert("Please enter a task title to break down.");
+                    return;
+                }
+
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: `Break down the following complex task into a short list of simple, actionable sub-tasks. The main task is: "${mainTaskTitle}". Provide the response as a JSON array of strings.`
+                        }]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "ARRAY",
+                            items: { type: "STRING" }
+                        }
+                    }
+                };
+
+                const result = await callGeminiAPI(payload);
+                if (result && result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    try {
+                        const subTasks = JSON.parse(result.candidates[0].content.parts[0].text);
+                        const groupName = groupSelect.value || mainTaskTitle;
+                        
+                        const newTasks = subTasks.map(subTaskTitle => ({
+                            title: subTaskTitle,
+                            description: `Sub-task of "${mainTaskTitle}"`,
+                            group: groupName,
+                            priority: 'medium',
+                            assignee: '',
+                            completed: false,
+                        }));
+
+                        await db.tasks.bulkAdd(newTasks);
+                        await renderTasks();
+                        titleInput.value = '';
+                    } catch (e) {
+                        console.error("Error parsing sub-tasks JSON:", e);
+                        alert("The AI returned an unexpected format. Please try again.");
+                    }
+                }
+            });
+
+            suggestAssigneeBtn.addEventListener('click', async () => {
+                const title = document.getElementById('title').value.trim();
+                const description = document.getElementById('description').value.trim();
+
+                if (!title) {
+                    alert("Please enter a title for the task before suggesting an assignee.");
+                    return;
+                }
+
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: `Based on the following task, suggest a suitable person or role to assign it to. Task Title: "${title}". Description: "${description}". Respond with just the name or role (e.g., "Designer", "Project Manager", "John Doe").`
+                        }]
+                    }]
+                };
+
+                const result = await callGeminiAPI(payload);
+                if (result && result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    const suggestedAssignee = result.candidates[0].content.parts[0].text.trim();
+                    await updateSelectOptions(null, suggestedAssignee);
+                    assigneeSelect.value = suggestedAssignee;
+                }
+            });
+
+            // --- INITIALIZATION ---
+            renderTasks();
+        });
+    </script>
+</body>
+</html>
